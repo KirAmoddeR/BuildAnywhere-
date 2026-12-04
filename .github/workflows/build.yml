@@ -1,4 +1,5 @@
 name: Build mod
+# CI configuration revision: 2
 on:
   workflow_dispatch:
   push:
