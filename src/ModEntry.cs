@@ -18,6 +18,7 @@ public sealed class ModEntry : Mod
     private static readonly HashSet<(GameLocation Location, int X, int Y)> TemporaryDiggableTiles = new();
     private static readonly MethodInfo? TilesAffectedMethod = AccessTools.Method(typeof(Tool), "tilesAffected");
     private static (GameLocation? Location, Furniture? Furniture) CurrentFurnitureValidation;
+    private static GameLocation? CurrentBuildingValidationLocation;
 
     private ModConfig Config = new();
     private Harmony Harmony = null!;
@@ -67,6 +68,11 @@ public sealed class ModEntry : Mod
             "IsBuildableLocation",
             Type.EmptyTypes,
             nameof(BuildableLocationPrefix)
+        );
+        PatchLocationOverrides(
+            "isTilePlaceable",
+            new[] { typeof(Vector2), typeof(bool) },
+            nameof(OutdoorFurnitureTilePlaceablePrefix)
         );
         PatchLocationOverrides(
             "CanPlaceThisFurnitureHere",
@@ -301,15 +307,24 @@ public sealed class ModEntry : Mod
             return false;
         }
 
-        __result = __instance.CanItemBePlacedHere(
-                tileLocation,
-                itemIsPassable: false,
-                CollisionMask.All,
-                ~CollisionMask.Objects,
-                useFarmerTile: true
-            )
-            || __instance.objects.TryGetValue(tileLocation, out StardewValley.Object? tileObject)
-                && tileObject?.QualifiedItemId == "(O)590";
+        GameLocation? previousBuildingScope = CurrentBuildingValidationLocation;
+        CurrentBuildingValidationLocation = __instance;
+        try
+        {
+            __result = __instance.CanItemBePlacedHere(
+                    tileLocation,
+                    itemIsPassable: false,
+                    CollisionMask.All,
+                    ~CollisionMask.Objects,
+                    useFarmerTile: true
+                )
+                || __instance.objects.TryGetValue(tileLocation, out StardewValley.Object? tileObject)
+                    && tileObject?.QualifiedItemId == "(O)590";
+        }
+        finally
+        {
+            CurrentBuildingValidationLocation = previousBuildingScope;
+        }
 
         return false;
     }
@@ -353,8 +368,10 @@ public sealed class ModEntry : Mod
         ref bool __result
     )
     {
-        if (!ReferenceEquals(CurrentFurnitureValidation.Location, __instance)
-            || CurrentFurnitureValidation.Furniture == null)
+        bool furnitureScope = ReferenceEquals(CurrentFurnitureValidation.Location, __instance)
+            && CurrentFurnitureValidation.Furniture != null;
+        bool buildingScope = ReferenceEquals(CurrentBuildingValidationLocation, __instance);
+        if (!furnitureScope && !buildingScope)
             return true;
 
         int x = (int)__0.X;
