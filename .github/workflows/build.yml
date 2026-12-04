@@ -6,6 +6,7 @@ on:
     branches: [ main ]
     paths:
       - '**.cs'
+      - 'src/**'
       - '**.csproj'
       - 'manifest.json'
       - 'config.json'
