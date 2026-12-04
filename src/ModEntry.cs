@@ -10,6 +10,7 @@ public sealed class ModEntry : Mod
 {
     private ModConfig Config = null!;
     private Harmony Harmony = null!;
+    private readonly HashSet<MethodBase> Patched = new();
 
     public override void Entry(IModHelper helper)
     {
@@ -28,40 +29,39 @@ public sealed class ModEntry : Mod
 
     private void ApplyPatches()
     {
-        PatchBoolMethods(typeof(GameLocation), "CanPlantHere", Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "CanPlantSeedsHere", Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "CanPlantTreesHere", Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "IsBuildableLocation", Config.AllowBuildingAnywhere);
+        PatchLocationRule("CanPlantSeedsHere", Config.AllowPlantingAnywhere);
+        PatchLocationRule("CanPlantTreesHere", Config.AllowPlantingAnywhere);
+        PatchLocationRule("SeedsIgnoreSeasonsHere", Config.AllowPlantingAnywhere);
     }
 
-    private void PatchBoolMethods(Type type, string methodName, bool enabled)
+    private void PatchLocationRule(string methodName, bool enabled)
     {
         if (!enabled) return;
 
         MethodInfo prefix = typeof(ModEntry).GetMethod(
-            nameof(AcceptLocationRule),
+            nameof(AllowLocationRule),
             BindingFlags.Static | BindingFlags.NonPublic
         )!;
 
-        foreach (MethodInfo target in type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                     .Where(method => method.Name == methodName && method.ReturnType == typeof(bool)))
+        foreach (MethodInfo target in typeof(GameLocation).GetMethods(
+                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                 .Where(method => method.Name == methodName && method.ReturnType == typeof(bool)))
         {
+            if (!Patched.Add(target)) continue;
             try
             {
-                if (HarmonyLib.Harmony.GetPatchInfo(target)?.Prefixes.Any(patch => patch.owner == ModManifest.UniqueID) == true)
-                    continue;
-
                 Harmony.Patch(target, prefix: new HarmonyMethod(prefix));
-                Monitor.Log($"Enabled {methodName} override ({target.GetParameters().Length} parameters).", LogLevel.Trace);
+                Monitor.Log($"Planting rule enabled: GameLocation.{methodName}.", LogLevel.Trace);
             }
             catch (Exception ex)
             {
-                Monitor.Log($"Patch failed for {type.Name}.{methodName}: {ex}", LogLevel.Warn);
+                Patched.Remove(target);
+                Monitor.Log($"Couldn't patch {methodName}: {ex.Message}", LogLevel.Warn);
             }
         }
     }
 
-    private static bool AcceptLocationRule(ref bool __result)
+    private static bool AllowLocationRule(ref bool __result)
     {
         __result = true;
         return false;
