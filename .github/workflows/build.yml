@@ -3,7 +3,7 @@ name: Build mod
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, 'fix/**' ]
     paths:
       - '**.cs'
       - 'src/**'
