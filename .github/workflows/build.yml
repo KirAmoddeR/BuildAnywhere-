@@ -40,6 +40,7 @@ jobs:
           mkdir -p package/BuildAnywhere
           cp bin/Release/net9.0/BuildAnywhere.dll package/BuildAnywhere/
           cp manifest.json config.json package/BuildAnywhere/
+          cp -r i18n package/BuildAnywhere/
           cd package
           zip -r ../BuildAnywhere-Android.zip BuildAnywhere
       - uses: actions/upload-artifact@v4
