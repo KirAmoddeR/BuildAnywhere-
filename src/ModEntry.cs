@@ -699,7 +699,6 @@ public sealed class ModEntry : Mod
                         });
                     }
                 });
-                });
             }
             else if (e.NameWithoutLocale.IsEquivalentTo("Maps/Tent"))
             {
