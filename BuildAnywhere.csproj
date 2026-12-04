@@ -32,20 +32,8 @@
       <HintPath>lib/smapi-internal/0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="SMAPI.Toolkit">
-      <HintPath>lib/smapi-internal/SMAPI.Toolkit.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="SMAPI.Toolkit.CoreInterfaces">
       <HintPath>lib/smapi-internal/SMAPI.Toolkit.CoreInterfaces.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="Newtonsoft.Json">
-      <HintPath>lib/smapi-internal/Newtonsoft.Json.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="TMXTile">
-      <HintPath>lib/smapi-internal/TMXTile.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
