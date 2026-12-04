@@ -1,0 +1,9 @@
+{
+  "Name": "BuildAnywhere",
+  "Author": "KirAmoddeR",
+  "Version": "0.1.0",
+  "Description": "Configurable world-placement and tent behaviour mod for Stardew Valley Android.",
+  "UniqueID": "KirAmoddeR.BuildAnywhere",
+  "EntryDll": "BuildAnywhere.dll",
+  "MinimumApiVersion": "4.3.2"
+}
