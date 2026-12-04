@@ -11,5 +11,5 @@ public sealed class ModConfig
     public bool AllowBedsAndFridgesOutdoors { get; set; } = true;
     public bool InfinitePlayerTentUse { get; set; } = true;
     public bool AllowSleepingInLinusTent { get; set; } = true;
-    public bool AllowSpawningInLinusTent { get; set; } = true;
+    public bool AllowSpawningInLinusTent { get; set; } = false;
 }
