@@ -650,10 +650,30 @@ public sealed class ModEntry : Mod
         if (who == null || !who.IsLocalPlayer || !string.Equals(answer, "Yes", StringComparison.OrdinalIgnoreCase))
             return;
 
-        // Use the game's normal sleep pipeline (including multiplayer ready checks and overnight saving).
         GameLocation? location = who.currentLocation;
         MethodInfo? startSleep = location == null ? null : AccessTools.Method(location.GetType(), "startSleep");
-        startSleep?.Invoke(location, null);
+        if (location == null || startSleep == null)
+        {
+            Instance?.Monitor.Log("Couldn't start sleep in Linus's tent: the game's startSleep method wasn't found.", LogLevel.Error);
+            return;
+        }
+
+        // Linus's tent has no BedFurniture. The vanilla NewDay transition only accepts
+        // a sleeping farmer when isInBed/passedOut is true. Mark this as a temporary
+        // bed BEFORE startSleep so the overnight pipeline recognizes the player as
+        // sleeping; the game then records lastSleepLocation and lastSleepPoint.
+        bool wasSleepingInTemporaryBed = who.sleptInTemporaryBed.Value;
+        who.sleptInTemporaryBed.Value = true;
+        try
+        {
+            startSleep.Invoke(location, null);
+            Instance?.Monitor.Log("Started the vanilla sleep pipeline from Linus's tent using the temporary-bed flag.", LogLevel.Trace);
+        }
+        catch (Exception ex)
+        {
+            who.sleptInTemporaryBed.Value = wasSleepingInTemporaryBed;
+            Instance?.Monitor.Log($"Couldn't start sleep in Linus's tent: {ex}", LogLevel.Error);
+        }
     }
 
     private static bool CanPlaceOutdoorMiniFridge(GameLocation location, Vector2 tile)
