@@ -8,14 +8,48 @@
     <RootNamespace>BuildAnywhere</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
-    <Reference Include="StardewModdingAPI"><HintPath>lib/StardewModdingAPI.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="StardewValley"><HintPath>lib/StardewValley.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="StardewValley.GameData"><HintPath>lib/StardewValley.GameData.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="MonoGame.Framework"><HintPath>lib/MonoGame.Framework.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="SMAPI.Toolkit.CoreInterfaces"><HintPath>lib/SMAPI.Toolkit.CoreInterfaces.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Stardew Valley">
+      <HintPath>lib/StardewValley.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="StardewModdingAPI">
+      <HintPath>lib/StardewModdingAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="StardewValley.GameData">
+      <HintPath>lib/StardewValley.GameData.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="MonoGame.Framework">
+      <HintPath>lib/MonoGame.Framework.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="xTile">
+      <HintPath>lib/xTile.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>lib/smapi-internal/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SMAPI.Toolkit">
+      <HintPath>lib/smapi-internal/SMAPI.Toolkit.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SMAPI.Toolkit.CoreInterfaces">
+      <HintPath>lib/smapi-internal/SMAPI.Toolkit.CoreInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>lib/smapi-internal/Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="TMXTile">
+      <HintPath>lib/smapi-internal/TMXTile.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
   <Target Name="CheckGameReferences" BeforeTargets="ResolveReferences">
-    <Error Condition="!Exists('lib/StardewModdingAPI.dll') or !Exists('lib/StardewValley.dll')" Text="Required Stardew Valley and SMAPI reference DLLs are missing from lib/." />
+    <Error Condition="!Exists('lib/StardewModdingAPI.dll') or !Exists('lib/StardewValley.dll') or !Exists('lib/smapi-internal/0Harmony.dll')" Text="Required Stardew Valley, SMAPI, and Harmony reference DLLs are missing." />
   </Target>
 </Project>
