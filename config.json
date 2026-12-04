@@ -8,5 +8,5 @@
   "AllowBedsAndFridgesOutdoors": true,
   "InfinitePlayerTentUse": true,
   "AllowSleepingInLinusTent": true,
-  "AllowSpawningInLinusTent": true
+  "AllowSpawningInLinusTent": false
 }
