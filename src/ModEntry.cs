@@ -362,7 +362,8 @@ public sealed class ModEntry : Mod
         __result = __instance.isTileOnMap(__0)
             && __instance.getTileIndexAt(x, y, "Back") >= 0
             && !__instance.isWaterTile(x, y)
-            && !__instance.IsLocationSpecificPlacementRestriction(__0);
+            && !__instance.IsLocationSpecificPlacementRestriction(__0)
+            && !__instance.IsTileOccupiedBy(__0, CollisionMask.All, CollisionMask.All);
         return false;
     }
 
@@ -378,7 +379,9 @@ public sealed class ModEntry : Mod
             return true;
 
         Vector2 tile = new(__1 / 64, __2 / 64);
-        if (!__0.isTileOnMap(tile) || __0.isWaterTile((int)tile.X, (int)tile.Y))
+        if (!__0.isTileOnMap(tile)
+            || __0.isWaterTile((int)tile.X, (int)tile.Y)
+            || __0.IsTileOccupiedBy(tile, CollisionMask.All, CollisionMask.All))
         {
             __result = -1;
             return false;
@@ -545,6 +548,7 @@ public sealed class ModEntry : Mod
             && !location.isWaterTile(x, y)
             && !location.IsLocationSpecificPlacementRestriction(tile)
             && !location.objects.ContainsKey(tile)
+            && !location.IsTileOccupiedBy(tile, CollisionMask.All, CollisionMask.All)
             && !location.IsTileBlockedBy(tile, CollisionMask.All, CollisionMask.None);
     }
 
