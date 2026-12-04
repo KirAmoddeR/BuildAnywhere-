@@ -458,16 +458,16 @@ public sealed class ModEntry : Mod
 
     private static bool FakeDiggablePrefix(
         GameLocation __instance,
-        int x,
-        int y,
-        string propertyName,
-        string layerName,
+        int __0,
+        int __1,
+        string __2,
+        string __3,
         ref string __result
     )
     {
-        if (propertyName == "Diggable"
-            && layerName == "Back"
-            && TemporaryDiggableTiles.Contains((__instance, x, y)))
+        if (__2 == "Diggable"
+            && __3 == "Back"
+            && TemporaryDiggableTiles.Contains((__instance, __0, __1)))
         {
             __result = "T";
             return false;
