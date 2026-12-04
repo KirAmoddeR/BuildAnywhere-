@@ -17,12 +17,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - name: Check game references
-        run: |
-          test -f lib/StardewModdingAPI.dll
-          test -f lib/StardewValley.dll
+      - name: Restore
+        run: dotnet restore BuildAnywhere.csproj
       - name: Build
-        run: dotnet build BuildAnywhere.csproj -c Release
+        run: dotnet build BuildAnywhere.csproj -c Release --no-restore
       - name: Package
         run: |
           mkdir -p package/BuildAnywhere
