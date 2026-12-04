@@ -7,6 +7,7 @@ using StardewValley;
 using StardewValley.Buildings;
 using StardewValley.GameData.LocationContexts;
 using StardewValley.Objects;
+using StardewValley.Network;
 using StardewValley.Tools;
 
 namespace BuildAnywhere;
@@ -94,6 +95,11 @@ public sealed class ModEntry : Mod
             AccessTools.Method(typeof(StardewValley.Object), nameof(StardewValley.Object.placementAction), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
             postfixName: nameof(InfiniteTentKitPostfix)
         );
+        PatchSingle(
+            AccessTools.Method(typeof(Multiplayer), "_receivePassoutRequest", new[] { typeof(Farmer) }),
+            prefixName: nameof(ForceLinusRespawnPrefix),
+            finalizerName: nameof(RestoreSleepLocationFinalizer)
+        );
     }
 
     private void PatchLocationOverrides(string methodName, Type[] argumentTypes, string prefixName)
@@ -155,6 +161,19 @@ public sealed class ModEntry : Mod
             PatchedMethods.Remove(target);
             Monitor.Log($"Patch failed for {target.DeclaringType?.Name}.{target.Name}: {ex}", LogLevel.Warn);
         }
+    }
+
+    private static bool IsLocationAlwaysActive(GameLocation location)
+    {
+        if (!Game1.IsMultiplayer)
+            return true;
+
+        object? multiplayer = AccessTools.Field(typeof(Game1), "multiplayer")?.GetValue(null);
+        if (multiplayer == null)
+            return false;
+
+        MethodInfo? method = AccessTools.Method(multiplayer.GetType(), "isAlwaysActiveLocation", new[] { typeof(GameLocation) });
+        return method?.Invoke(multiplayer, new object[] { location }) is bool active && active;
     }
 
     private static bool CanPlantSeedsPrefix(
@@ -229,7 +248,7 @@ public sealed class ModEntry : Mod
         if (Instance?.Config.AllowBuildingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        if (Game1.IsMultiplayer && !Game1.multiplayer.isAlwaysActiveLocation(__instance))
+        if (!IsLocationAlwaysActive(__instance))
             return true;
 
         __result = true;
@@ -256,7 +275,7 @@ public sealed class ModEntry : Mod
             return false;
         }
 
-        Building? existingBuilding = __instance.getBuildingAt(tileLocation);
+        var existingBuilding = __instance.getBuildingAt(tileLocation);
         if (existingBuilding != null && !existingBuilding.isMoving)
         {
             __result = false;
@@ -286,7 +305,7 @@ public sealed class ModEntry : Mod
         if (config?.AllowOutdoorFurniture != true || !__instance.IsOutdoors || furniture == null)
             return true;
 
-        bool isBed = (int)furniture.furniture_type == 15;
+        bool isBed = furniture.furniture_type.Value == 15;
         bool isFridge = furniture.QualifiedItemId.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
             || furniture.Name.Contains("Fridge", StringComparison.OrdinalIgnoreCase);
 
@@ -455,6 +474,24 @@ public sealed class ModEntry : Mod
         __instance.Stack++;
     }
 
+    private static void ForceLinusRespawnPrefix(Farmer farmer, out string? __state)
+    {
+        __state = null;
+        if (Instance?.Config.AllowSpawningInLinusTent != true || farmer == null)
+            return;
+
+        __state = farmer.lastSleepLocation.Value;
+        farmer.lastSleepLocation.Value = null;
+    }
+
+    private static Exception? RestoreSleepLocationFinalizer(Exception? __exception, Farmer farmer, string? __state)
+    {
+        if (farmer != null && Instance?.Config.AllowSpawningInLinusTent == true)
+            farmer.lastSleepLocation.Value = __state;
+
+        return __exception;
+    }
+
     private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
     {
         if (Config.AllowSpawningInLinusTent)
@@ -493,7 +530,7 @@ public sealed class ModEntry : Mod
             {
                 e.Edit(asset =>
                 {
-                    asset.Data.Properties["AllowWakeUpWithoutBed"] = "T";
+                    asset.AsMap().Data.Properties["AllowWakeUpWithoutBed"] = "T";
                 });
             }
         }
