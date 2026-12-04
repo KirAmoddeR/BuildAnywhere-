@@ -1,15 +1,22 @@
 # BuildAnywhere
 
-Мод для Stardew Valley 1.6.15.3 Android / SMAPI Android 4.3.2.5.
+BuildAnywhere — SMAPI-мод для Stardew Valley 1.6.15.x. Предназначен для Android ARM64 с SMAPI Android 4.3.2.5.
 
-## Настройки
-- `AllowBuildingAnywhere` — разрешить строительство вне стандартной фермы.
-- `AllowPlantingAnywhere` — разрешить посадку семян и саженцев в других локациях и игнорировать сезонные ограничения.
-- `AllowOutdoorFurniture` — разрешить размещение мебели на улице.
-- `AllowBedsAndFridgesOutdoors` — отдельное разрешение для кроватей и холодильников.
-- `InfinitePlayerTentUse` — не расходовать набор палатки после использования.
-- `AllowSleepingInLinusTent` — разрешить сон в палатке Линуса.
-- `AllowSpawningInLinusTent` — выбирать палатку Линуса как точку появления.
+## Настройки config.json
+
+- `AllowBuildingAnywhere` — разрешить размещение построек в наружных локациях; вода, занятые тайлы, здания и коллизии остаются запрещёнными.
+- `AllowTillingAnywhere` — разрешить вспашку свободных проходимых тайлов на улице.
+- `AllowPlantingAnywhere` — разрешить посадку семян и саженцев в других локациях с сохранением предметных правил посадки.
+- `AllowCropsOutsideSeason` — разрешить рост культур вне обычного сезона.
+- `PreserveTilledSoilOutsideFarm` — не удалять вспаханную землю в наружных локациях.
+- `AllowOutdoorFurniture` — разрешить размещение мебели снаружи.
+- `AllowBedsAndFridgesOutdoors` — разрешить кровати и мебель с названием Fridge снаружи.
+- `InfinitePlayerTentUse` — не расходовать набор палатки при успешной установке.
+- `AllowSleepingInLinusTent` — добавить взаимодействие для сна внутри палатки Линуса.
+- `AllowSpawningInLinusTent` — использовать палатку Линуса как место пробуждения после потери сознания и боевого нокаута в Долине.
+
+Полив, удобрения, ежедневный рост и сбор урожая используют стандартные игровые механики HoeDirt/Crop; мод сохраняет почву и включает сезонный режим отдельной настройкой.
 
 ## Сборка
-Сборка выполняется GitHub Actions на .NET 9. Для компиляции нужны игровые DLL из совместимой установки Stardew Valley и SMAPI.
+
+GitHub Actions собирает DLL против публичных reference assemblies Stardew Valley 1.6.15 / SMAPI 4.4.0. Игровые DLL не хранятся в репозитории и не попадают в архив мода.
