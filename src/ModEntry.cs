@@ -32,6 +32,8 @@ public sealed class ModEntry : Mod
 
         ApplyPatches();
         helper.Events.GameLoop.DayStarted += OnDayStarted;
+        helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
+        helper.Events.Player.Warped += OnWarped;
         helper.Events.Content.AssetRequested += OnAssetRequested;
 
         Monitor.Log("BuildAnywhere loaded. Enabled features are controlled by config.json.", LogLevel.Info);
@@ -40,6 +42,77 @@ public sealed class ModEntry : Mod
     private void OnDayStarted(object? sender, DayStartedEventArgs e)
     {
         Config = Helper.ReadConfig<ModConfig>();
+        ApplyBuildingSettingsToLoadedLocations();
+    }
+
+    private void OnSaveLoaded(object? sender, SaveLoadedEventArgs e)
+    {
+        ApplyBuildingSettingsToLoadedLocations();
+    }
+
+    private void OnWarped(object? sender, WarpedEventArgs e)
+    {
+        ApplyBuildingSettings(e.NewLocation);
+    }
+
+    private void ApplyBuildingSettingsToLoadedLocations()
+    {
+        if (!Context.IsWorldReady)
+            return;
+
+        foreach (GameLocation location in Game1.locations)
+            ApplyBuildingSettings(location);
+    }
+
+    private void ApplyBuildingSettings(GameLocation location)
+    {
+        if (location == null || !location.IsOutdoors)
+            return;
+
+        SetMapProperty(location, "CanBuildHere", Config.AllowBuildingAnywhere);
+        SetMapProperty(location, "LooserBuildRestrictions", Config.AllowBuildingAnywhere);
+
+        string activeKey = $"{ModManifest.UniqueID}/OriginalAlwaysActive";
+        if (Config.AllowBuildingAnywhere)
+        {
+            if (!location.modData.ContainsKey(activeKey))
+                location.modData[activeKey] = location.isAlwaysActive.Value ? "true" : "false";
+
+            // Stardew Valley 1.6 synchronizes locations containing buildings only when
+            // they're marked always-active. This is also needed for multiplayer builds.
+            location.isAlwaysActive.Value = true;
+        }
+        else if (location.modData.TryGetValue(activeKey, out string? originalActive))
+        {
+            location.isAlwaysActive.Value = string.Equals(originalActive, "true", StringComparison.OrdinalIgnoreCase);
+            location.modData.Remove(activeKey);
+        }
+    }
+
+    private void SetMapProperty(GameLocation location, string propertyName, bool enabled)
+    {
+        string key = $"{ModManifest.UniqueID}/OriginalMapProperty/{propertyName}";
+        if (enabled)
+        {
+            if (!location.modData.ContainsKey(key))
+            {
+                if (location.Map.Properties.TryGetValue(propertyName, out var originalValue))
+                    location.modData[key] = "present:" + originalValue;
+                else
+                    location.modData[key] = "missing";
+            }
+
+            location.Map.Properties[propertyName] = "T";
+        }
+        else if (location.modData.TryGetValue(key, out string? original))
+        {
+            if (original.StartsWith("present:", StringComparison.Ordinal))
+                location.Map.Properties[propertyName] = original["present:".Length..];
+            else
+                location.Map.Properties.Remove(propertyName);
+
+            location.modData.Remove(key);
+        }
     }
 
     private void ApplyPatches()
@@ -228,15 +301,7 @@ public sealed class ModEntry : Mod
 
     private static bool IsLocationAlwaysActive(GameLocation location)
     {
-        if (!Game1.IsMultiplayer)
-            return true;
-
-        object? multiplayer = AccessTools.Field(typeof(Game1), "multiplayer")?.GetValue(null);
-        if (multiplayer == null)
-            return false;
-
-        MethodInfo? method = AccessTools.Method(multiplayer.GetType(), "isAlwaysActiveLocation", new[] { typeof(GameLocation) });
-        return method?.Invoke(multiplayer, new object[] { location }) is bool active && active;
+        return !Game1.IsMultiplayer || location.isAlwaysActive.Value;
     }
 
     private static bool CanPlantSeedsPrefix(
