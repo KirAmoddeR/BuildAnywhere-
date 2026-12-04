@@ -28,10 +28,7 @@ jobs:
           cp /tmp/sdv-refs/MonoGame.Framework.dll lib/
           cp /tmp/sdv-refs/xTile.dll lib/
           cp /tmp/sdv-refs/smapi-internal/0Harmony.dll lib/smapi-internal/
-          cp /tmp/sdv-refs/smapi-internal/SMAPI.Toolkit.dll lib/smapi-internal/
           cp /tmp/sdv-refs/smapi-internal/SMAPI.Toolkit.CoreInterfaces.dll lib/smapi-internal/
-          cp /tmp/sdv-refs/smapi-internal/Newtonsoft.Json.dll lib/smapi-internal/
-          cp /tmp/sdv-refs/smapi-internal/TMXTile.dll lib/smapi-internal/
       - name: Restore
         run: dotnet restore BuildAnywhere.csproj
       - name: Build
