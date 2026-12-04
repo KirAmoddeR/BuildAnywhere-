@@ -37,7 +37,7 @@ public sealed class ModEntry : Mod
         helper.Events.Player.Warped += OnWarped;
         helper.Events.Content.AssetRequested += OnAssetRequested;
 
-        Monitor.Log("BuildAnywhere loaded. Enabled features are controlled by config.json.", LogLevel.Info);
+        Monitor.Log(Helper.Translation.Get("mod-loaded"), LogLevel.Info);
     }
 
     private void OnDayStarted(object? sender, DayStartedEventArgs e)
@@ -842,6 +842,30 @@ public sealed class ModEntry : Mod
 
     private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
     {
+        // Russian translations for missing labels in Robin's construction UI.
+        if (e.Name.Name.EndsWith(".ru-RU", StringComparison.OrdinalIgnoreCase))
+        {
+            if (e.NameWithoutLocale.IsEquivalentTo("Strings/UI"))
+            {
+                e.Edit(asset =>
+                {
+                    var strings = asset.AsDictionary<string, string>().Data;
+                    strings["NextPage"] = "Следующая страница";
+                    strings["PreviousPage"] = "Предыдущая страница";
+                    strings["Carpenter_ChangeAppearance"] = "Изменить внешний вид";
+                });
+            }
+            else if (e.NameWithoutLocale.IsEquivalentTo("Strings/Buildings"))
+            {
+                e.Edit(asset =>
+                {
+                    var strings = asset.AsDictionary<string, string>().Data;
+                    strings["Construction_ChooseLocation"] = "Где вы хотите построить это здание?";
+                    strings["BuildingSkinMenu_ChooseAppearance"] = "Выберите внешний вид здания";
+                });
+            }
+        }
+
         if (!Config.AllowSpawningInLinusTent)
             return;
 
