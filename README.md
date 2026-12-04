@@ -1,5 +1,7 @@
 # BuildAnywhere
 
+**Версия разработки: 0.3.2.** Русские подписи для меню строительства Робин и выбора внешнего вида зданий включены для локали ru-RU.
+
 BuildAnywhere — SMAPI-мод для Stardew Valley 1.6.15.x. Предназначен для Android ARM64 с SMAPI Android 4.3.2.5.
 
 ## Настройки config.json

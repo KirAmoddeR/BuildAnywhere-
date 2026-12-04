@@ -1,0 +1,5 @@
+{
+  "mod-loaded": "BuildAnywhere загружен. Возможности мода настраиваются в config.json.",
+  "outdoor-tilling-warning": "Не удалось подготовить почву для вспашки на улице: {{error}}",
+  "patch-failed": "Не удалось установить исправление {{target}}: {{error}}"
+}
