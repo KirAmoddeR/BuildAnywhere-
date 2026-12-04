@@ -650,10 +650,41 @@ public sealed class ModEntry : Mod
         if (who == null || !who.IsLocalPlayer || !string.Equals(answer, "Yes", StringComparison.OrdinalIgnoreCase))
             return;
 
-        // Use the game's normal sleep pipeline (including multiplayer ready checks and overnight saving).
         GameLocation? location = who.currentLocation;
-        MethodInfo? startSleep = location == null ? null : AccessTools.Method(location.GetType(), "startSleep");
-        startSleep?.Invoke(location, null);
+        if (location == null)
+        {
+            Instance?.Monitor.Log("Couldn't start sleep in Linus's tent: current location is null.", LogLevel.Error);
+            return;
+        }
+
+        // Linus's tent has no BedFurniture. The vanilla NewDay transition checks isInBed
+        // immediately, while Farmer.Update normally recomputes it from the current tile.
+        // Set both flags before dispatching the game's own Sleep_Yes action. The temporary
+        // bed flag keeps isInBed true on subsequent updates and lets the game save the tent
+        // as lastSleepLocation/lastSleepPoint for the morning wake-up.
+        bool wasInBed = who.isInBed.Value;
+        bool wasSleepingInTemporaryBed = who.sleptInTemporaryBed.Value;
+        who.isInBed.Value = true;
+        who.sleptInTemporaryBed.Value = true;
+        try
+        {
+            if (!location.answerDialogueAction("Sleep_Yes", Array.Empty<string>()))
+            {
+                who.isInBed.Value = wasInBed;
+                who.sleptInTemporaryBed.Value = wasSleepingInTemporaryBed;
+                Instance?.Monitor.Log("The game refused the Sleep_Yes action in Linus's tent; restored the previous sleep flags.", LogLevel.Warn);
+            }
+            else
+            {
+                Instance?.Monitor.Log("Dispatched the vanilla Sleep_Yes action from Linus's tent with temporary-bed state.", LogLevel.Trace);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Don't roll back here: the exception may have happened after the game opened
+            // its sleep ready-check or started the new-day transition.
+            Instance?.Monitor.Log($"Sleep_Yes threw while starting sleep in Linus's tent: {ex}", LogLevel.Error);
+        }
     }
 
     private static bool CanPlaceOutdoorMiniFridge(GameLocation location, Vector2 tile)
