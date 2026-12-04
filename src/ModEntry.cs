@@ -44,14 +44,17 @@ public sealed class ModEntry : Mod
 
     private void ApplyPatches()
     {
+        // Stardew Valley 1.6.15 uses integer crop/sapling IDs and three arguments here.
+        // The previous string/out-parameter signatures never matched the game methods,
+        // so the planting prefixes were silently never installed.
         PatchLocationOverrides(
             "CanPlantSeedsHere",
-            new[] { typeof(string), typeof(int), typeof(int), typeof(bool), typeof(string).MakeByRefType() },
+            new[] { typeof(int), typeof(int), typeof(int) },
             nameof(CanPlantSeedsPrefix)
         );
         PatchLocationOverrides(
             "CanPlantTreesHere",
-            new[] { typeof(string), typeof(int), typeof(int), typeof(string).MakeByRefType() },
+            new[] { typeof(int), typeof(int), typeof(int) },
             nameof(CanPlantTreesPrefix)
         );
         PatchLocationOverrides(
@@ -238,50 +241,35 @@ public sealed class ModEntry : Mod
 
     private static bool CanPlantSeedsPrefix(
         GameLocation __instance,
-        string itemId,
+        int cropIndex,
         int tileX,
         int tileY,
-        bool isGardenPot,
-        ref string deniedMessage,
         ref bool __result
     )
     {
-        ModConfig? config = Instance?.Config;
-        if (config?.AllowPlantingAnywhere != true)
+        if (Instance?.Config.AllowPlantingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        if (!__instance.isTileOnMap(tileX, tileY) || (!isGardenPot && __instance.isWaterTile(tileX, tileY)))
-        {
-            deniedMessage = null!;
-            __result = false;
-            return false;
-        }
-
-        __result = __instance.CheckItemPlantRules(itemId, isGardenPot, defaultAllowed: true, out deniedMessage);
+        // Let the vanilla planting code validate the seed and the target HoeDirt.
+        // This method only controls whether this location permits planting.
+        __result = __instance.isTileOnMap(tileX, tileY)
+            && !__instance.isWaterTile(tileX, tileY);
         return false;
     }
 
     private static bool CanPlantTreesPrefix(
         GameLocation __instance,
-        string itemId,
+        int saplingIndex,
         int tileX,
         int tileY,
-        ref string deniedMessage,
         ref bool __result
     )
     {
-        ModConfig? config = Instance?.Config;
-        if (config?.AllowPlantingAnywhere != true)
+        if (Instance?.Config.AllowPlantingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        if (!__instance.isTileOnMap(tileX, tileY) || __instance.isWaterTile(tileX, tileY))
-        {
-            deniedMessage = null!;
-            __result = false;
-            return false;
-        }
-
-        __result = __instance.CheckItemPlantRules(itemId, isGardenPot: false, defaultAllowed: true, out deniedMessage);
+        __result = __instance.isTileOnMap(tileX, tileY)
+            && !__instance.isWaterTile(tileX, tileY);
         return false;
     }
 
@@ -684,14 +672,13 @@ public sealed class ModEntry : Mod
             || !__result
             || __instance.QualifiedItemId != "(O)TentKit"
             || who == null
-            || !who.IsLocalPlayer
-            || !ReferenceEquals(who.ActiveObject, __instance))
+            || !who.IsLocalPlayer)
         {
             return;
         }
 
-        // The game consumes one item after placementAction returns, so restoring one here
-        // leaves the player's tent-kit stack unchanged.
+        // placementAction can receive an item instance which isn't reference-equal to
+        // Farmer.ActiveObject on Android. Restore the stack by item ID, not object identity.
         __instance.Stack++;
     }
 
