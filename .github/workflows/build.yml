@@ -1,0 +1,35 @@
+name: Build mod
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - '**.cs'
+      - '**.csproj'
+      - 'manifest.json'
+      - 'config.json'
+      - '.github/workflows/build.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Check game references
+        run: |
+          test -f lib/StardewModdingAPI.dll
+          test -f lib/StardewValley.dll
+      - name: Build
+        run: dotnet build BuildAnywhere.csproj -c Release
+      - name: Package
+        run: |
+          mkdir -p package/BuildAnywhere
+          cp bin/Release/net9.0/BuildAnywhere.dll package/BuildAnywhere/
+          cp manifest.json config.json package/BuildAnywhere/
+          cd package && zip -r ../BuildAnywhere-Android.zip BuildAnywhere
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BuildAnywhere-Android
+          path: BuildAnywhere-Android.zip
