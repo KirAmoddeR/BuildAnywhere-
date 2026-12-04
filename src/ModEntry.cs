@@ -651,28 +651,39 @@ public sealed class ModEntry : Mod
             return;
 
         GameLocation? location = who.currentLocation;
-        MethodInfo? startSleep = location == null ? null : AccessTools.Method(location.GetType(), "startSleep");
-        if (location == null || startSleep == null)
+        if (location == null)
         {
-            Instance?.Monitor.Log("Couldn't start sleep in Linus's tent: the game's startSleep method wasn't found.", LogLevel.Error);
+            Instance?.Monitor.Log("Couldn't start sleep in Linus's tent: current location is null.", LogLevel.Error);
             return;
         }
 
-        // Linus's tent has no BedFurniture. The vanilla NewDay transition only accepts
-        // a sleeping farmer when isInBed/passedOut is true. Mark this as a temporary
-        // bed BEFORE startSleep so the overnight pipeline recognizes the player as
-        // sleeping; the game then records lastSleepLocation and lastSleepPoint.
+        // Linus's tent has no BedFurniture. The vanilla NewDay transition checks isInBed
+        // immediately, while Farmer.Update normally recomputes it from the current tile.
+        // Set both flags before dispatching the game's own Sleep_Yes action. The temporary
+        // bed flag keeps isInBed true on subsequent updates and lets the game save the tent
+        // as lastSleepLocation/lastSleepPoint for the morning wake-up.
+        bool wasInBed = who.isInBed.Value;
         bool wasSleepingInTemporaryBed = who.sleptInTemporaryBed.Value;
+        who.isInBed.Value = true;
         who.sleptInTemporaryBed.Value = true;
         try
         {
-            startSleep.Invoke(location, null);
-            Instance?.Monitor.Log("Started the vanilla sleep pipeline from Linus's tent using the temporary-bed flag.", LogLevel.Trace);
+            if (!location.answerDialogueAction("Sleep_Yes", Array.Empty<string>()))
+            {
+                who.isInBed.Value = wasInBed;
+                who.sleptInTemporaryBed.Value = wasSleepingInTemporaryBed;
+                Instance?.Monitor.Log("The game refused the Sleep_Yes action in Linus's tent; restored the previous sleep flags.", LogLevel.Warn);
+            }
+            else
+            {
+                Instance?.Monitor.Log("Dispatched the vanilla Sleep_Yes action from Linus's tent with temporary-bed state.", LogLevel.Trace);
+            }
         }
         catch (Exception ex)
         {
-            who.sleptInTemporaryBed.Value = wasSleepingInTemporaryBed;
-            Instance?.Monitor.Log($"Couldn't start sleep in Linus's tent: {ex}", LogLevel.Error);
+            // Don't roll back here: the exception may have happened after the game opened
+            // its sleep ready-check or started the new-day transition.
+            Instance?.Monitor.Log($"Sleep_Yes threw while starting sleep in Linus's tent: {ex}", LogLevel.Error);
         }
     }
 
