@@ -14,20 +14,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+      - name: Fetch Stardew Valley 1.6.15 / SMAPI reference assemblies
+        run: |
+          git clone --depth 1 --branch SDV1.6.15-SMAPI4.4.0 https://github.com/StardewModders/mod-reference-assemblies.git /tmp/sdv-refs
+          mkdir -p lib/smapi-internal
+          cp "/tmp/sdv-refs/Stardew Valley.dll" lib/StardewValley.dll
+          cp /tmp/sdv-refs/StardewModdingAPI.dll lib/
+          cp /tmp/sdv-refs/StardewValley.GameData.dll lib/
+          cp /tmp/sdv-refs/MonoGame.Framework.dll lib/
+          cp /tmp/sdv-refs/xTile.dll lib/
+          cp /tmp/sdv-refs/smapi-internal/0Harmony.dll lib/smapi-internal/
+          cp /tmp/sdv-refs/smapi-internal/SMAPI.Toolkit.dll lib/smapi-internal/
+          cp /tmp/sdv-refs/smapi-internal/SMAPI.Toolkit.CoreInterfaces.dll lib/smapi-internal/
+          cp /tmp/sdv-refs/smapi-internal/Newtonsoft.Json.dll lib/smapi-internal/
+          cp /tmp/sdv-refs/smapi-internal/TMXTile.dll lib/smapi-internal/
       - name: Restore
         run: dotnet restore BuildAnywhere.csproj
       - name: Build
         run: dotnet build BuildAnywhere.csproj -c Release --no-restore
-      - name: Package
+      - name: Package Android mod
         run: |
           mkdir -p package/BuildAnywhere
           cp bin/Release/net9.0/BuildAnywhere.dll package/BuildAnywhere/
           cp manifest.json config.json package/BuildAnywhere/
-          cd package && zip -r ../BuildAnywhere-Android.zip BuildAnywhere
+          cd package
+          zip -r ../BuildAnywhere-Android.zip BuildAnywhere
       - uses: actions/upload-artifact@v4
         with:
           name: BuildAnywhere-Android
           path: BuildAnywhere-Android.zip
+          if-no-files-found: error
