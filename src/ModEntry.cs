@@ -17,6 +17,7 @@ public sealed class ModEntry : Mod
     private static ModEntry? Instance;
     private static readonly HashSet<(GameLocation Location, int X, int Y)> TemporaryDiggableTiles = new();
     private static readonly MethodInfo? TilesAffectedMethod = AccessTools.Method(typeof(Tool), "tilesAffected");
+    private static (GameLocation? Location, Furniture? Furniture) CurrentFurnitureValidation;
 
     private ModConfig Config = new();
     private Harmony Harmony = null!;
@@ -81,6 +82,23 @@ public sealed class ModEntry : Mod
         PatchSingle(
             AccessTools.Method(typeof(GameLocation), "isBuildable", new[] { typeof(Vector2), typeof(bool) }),
             nameof(IsBuildablePrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(Furniture), nameof(Furniture.canBePlacedHere), new[] { typeof(GameLocation), typeof(Vector2), typeof(CollisionMask), typeof(bool) }),
+            prefixName: nameof(BeginOutdoorFurnitureValidationPrefix),
+            finalizerName: nameof(EndOutdoorFurnitureValidationFinalizer)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(GameLocation), "isTilePlaceable", new[] { typeof(Vector2), typeof(bool) }),
+            nameof(OutdoorFurnitureTilePlaceablePrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(Furniture), nameof(Furniture.GetAdditionalFurniturePlacementStatus), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
+            nameof(OutdoorFurnitureAdditionalStatusPrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(StardewValley.Object), nameof(StardewValley.Object.canBePlacedHere), new[] { typeof(GameLocation), typeof(Vector2), typeof(CollisionMask), typeof(bool) }),
+            nameof(OutdoorMiniFridgeCanBePlacedPrefix)
         );
         PatchSingle(
             AccessTools.Method(typeof(GameLocation), "doesTileHaveProperty", new[] { typeof(int), typeof(int), typeof(string), typeof(string), typeof(bool) }),
@@ -296,21 +314,89 @@ public sealed class ModEntry : Mod
         return false;
     }
 
+    private static bool IsOutdoorFurnitureAllowed(Furniture furniture, GameLocation location)
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowOutdoorFurniture != true || !location.IsOutdoors)
+            return false;
+
+        bool isBed = furniture.furniture_type.Value == 15;
+        bool isFridge = furniture.QualifiedItemId.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
+            || furniture.Name.Contains("Fridge", StringComparison.OrdinalIgnoreCase);
+
+        return (!(isBed || isFridge) || config.AllowBedsAndFridgesOutdoors)
+            && config.AllowBedsAndFridgesOutdoors == true;
+    }
+
+    private static void BeginOutdoorFurnitureValidationPrefix(
+        Furniture __instance,
+        GameLocation __0,
+        out (GameLocation? Location, Furniture? Furniture) __state
+    )
+    {
+        __state = CurrentFurnitureValidation;
+        if (IsOutdoorFurnitureAllowed(__instance, __0))
+            CurrentFurnitureValidation = (__0, __instance);
+    }
+
+    private static Exception? EndOutdoorFurnitureValidationFinalizer(
+        Exception? __exception,
+        (GameLocation? Location, Furniture? Furniture) __state
+    )
+    {
+        CurrentFurnitureValidation = __state;
+        return __exception;
+    }
+
+    private static bool OutdoorFurnitureTilePlaceablePrefix(
+        GameLocation __instance,
+        Vector2 __0,
+        ref bool __result
+    )
+    {
+        if (!ReferenceEquals(CurrentFurnitureValidation.Location, __instance)
+            || CurrentFurnitureValidation.Furniture == null)
+            return true;
+
+        int x = (int)__0.X;
+        int y = (int)__0.Y;
+        __result = __instance.isTileOnMap(__0)
+            && __instance.getTileIndexAt(x, y, "Back") >= 0
+            && !__instance.isWaterTile(x, y)
+            && !__instance.IsLocationSpecificPlacementRestriction(__0);
+        return false;
+    }
+
+    private static bool OutdoorFurnitureAdditionalStatusPrefix(
+        Furniture __instance,
+        GameLocation location,
+        int x,
+        int y,
+        Farmer who,
+        ref int __result
+    )
+    {
+        if (!IsOutdoorFurnitureAllowed(__instance, location))
+            return true;
+
+        Vector2 tile = new(x / 64, y / 64);
+        if (!location.isTileOnMap(tile) || location.isWaterTile((int)tile.X, (int)tile.Y))
+        {
+            __result = -1;
+            return false;
+        }
+
+        __result = 0;
+        return false;
+    }
+
     private static bool FurniturePlacementPrefix(
         GameLocation __instance,
         Furniture furniture,
         ref bool __result
     )
     {
-        ModConfig? config = Instance?.Config;
-        if (config?.AllowOutdoorFurniture != true || !__instance.IsOutdoors || furniture == null)
-            return true;
-
-        bool isBed = furniture.furniture_type.Value == 15;
-        bool isFridge = furniture.QualifiedItemId.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
-            || furniture.Name.Contains("Fridge", StringComparison.OrdinalIgnoreCase);
-
-        if ((isBed || isFridge) && config.AllowBedsAndFridgesOutdoors != true)
+        if (!IsOutdoorFurnitureAllowed(furniture, __instance))
             return true;
 
         __result = true;
@@ -451,6 +537,39 @@ public sealed class ModEntry : Mod
         return false;
     }
 
+    private static bool CanPlaceOutdoorMiniFridge(GameLocation location, Vector2 tile)
+    {
+        int x = (int)tile.X;
+        int y = (int)tile.Y;
+
+        return location.isTileOnMap(tile)
+            && location.getTileIndexAt(x, y, "Back") >= 0
+            && !location.isWaterTile(x, y)
+            && !location.IsLocationSpecificPlacementRestriction(tile)
+            && !location.objects.ContainsKey(tile)
+            && !location.IsTileBlockedBy(tile, CollisionMask.All, CollisionMask.None);
+    }
+
+    private static bool OutdoorMiniFridgeCanBePlacedPrefix(
+        StardewValley.Object __instance,
+        GameLocation l,
+        Vector2 tile,
+        CollisionMask collisionMask,
+        bool showError,
+        ref bool __result
+    )
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowOutdoorFurniture != true
+            || config.AllowBedsAndFridgesOutdoors != true
+            || !l.IsOutdoors
+            || __instance.QualifiedItemId != "(BC)216")
+            return true;
+
+        __result = CanPlaceOutdoorMiniFridge(l, tile);
+        return false;
+    }
+
     private static bool OutdoorMiniFridgePlacementPrefix(
         StardewValley.Object __instance,
         GameLocation location,
@@ -471,10 +590,7 @@ public sealed class ModEntry : Mod
         }
 
         Vector2 tile = new(x / 64, y / 64);
-        if (!location.isTileOnMap(tile)
-            || location.isWaterTile((int)tile.X, (int)tile.Y)
-            || location.objects.ContainsKey(tile)
-            || !location.CanItemBePlacedHere(tile, itemIsPassable: false, CollisionMask.All, CollisionMask.None))
+        if (!CanPlaceOutdoorMiniFridge(location, tile))
         {
             __result = false;
             return false;
