@@ -93,6 +93,7 @@ public sealed class ModEntry : Mod
         );
         PatchSingle(
             AccessTools.Method(typeof(StardewValley.Object), nameof(StardewValley.Object.placementAction), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
+            prefixName: nameof(OutdoorMiniFridgePlacementPrefix),
             postfixName: nameof(InfiniteTentKitPostfix)
         );
         PatchSingle(
@@ -446,6 +447,46 @@ public sealed class ModEntry : Mod
             "SleepTent",
             null
         );
+        __result = true;
+        return false;
+    }
+
+    private static bool OutdoorMiniFridgePlacementPrefix(
+        StardewValley.Object __instance,
+        GameLocation location,
+        int x,
+        int y,
+        Farmer who,
+        ref bool __result
+    )
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowOutdoorFurniture != true
+            || config.AllowBedsAndFridgesOutdoors != true
+            || location == null
+            || !location.IsOutdoors
+            || __instance.QualifiedItemId != "(BC)216")
+        {
+            return true;
+        }
+
+        Vector2 tile = new(x / 64, y / 64);
+        if (!location.isTileOnMap(tile)
+            || location.isWaterTile((int)tile.X, (int)tile.Y)
+            || location.objects.ContainsKey(tile)
+            || !location.CanItemBePlacedHere(tile, itemIsPassable: false, CollisionMask.All, CollisionMask.None))
+        {
+            __result = false;
+            return false;
+        }
+
+        Chest fridge = new Chest("216", tile, 217, 2)
+        {
+            shakeTimer = 50
+        };
+        fridge.fridge.Value = true;
+        location.objects.Add(tile, fridge);
+        location.playSound("hammer");
         __result = true;
         return false;
     }
