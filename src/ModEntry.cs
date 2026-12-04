@@ -324,8 +324,7 @@ public sealed class ModEntry : Mod
         bool isFridge = furniture.QualifiedItemId.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
             || furniture.Name.Contains("Fridge", StringComparison.OrdinalIgnoreCase);
 
-        return (!(isBed || isFridge) || config.AllowBedsAndFridgesOutdoors)
-            && config.AllowBedsAndFridgesOutdoors == true;
+        return !(isBed || isFridge) || config.AllowBedsAndFridgesOutdoors;
     }
 
     private static void BeginOutdoorFurnitureValidationPrefix(
@@ -369,18 +368,17 @@ public sealed class ModEntry : Mod
 
     private static bool OutdoorFurnitureAdditionalStatusPrefix(
         Furniture __instance,
-        GameLocation location,
-        int x,
-        int y,
-        Farmer who,
+        GameLocation __0,
+        int __1,
+        int __2,
         ref int __result
     )
     {
-        if (!IsOutdoorFurnitureAllowed(__instance, location))
+        if (!IsOutdoorFurnitureAllowed(__instance, __0))
             return true;
 
-        Vector2 tile = new(x / 64, y / 64);
-        if (!location.isTileOnMap(tile) || location.isWaterTile((int)tile.X, (int)tile.Y))
+        Vector2 tile = new(__1 / 64, __2 / 64);
+        if (!__0.isTileOnMap(tile) || __0.isWaterTile((int)tile.X, (int)tile.Y))
         {
             __result = -1;
             return false;
