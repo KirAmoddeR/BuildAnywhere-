@@ -10,7 +10,7 @@ BuildAnywhere — SMAPI-мод для Stardew Valley 1.6.15.x. Предназн�
 - `AllowCropsOutsideSeason` — разрешить рост культур вне обычного сезона.
 - `PreserveTilledSoilOutsideFarm` — не удалять вспаханную землю в наружных локациях.
 - `AllowOutdoorFurniture` — разрешить размещение мебели снаружи.
-- `AllowBedsAndFridgesOutdoors` — разрешить кровати и мебель с названием Fridge снаружи.
+- `AllowBedsAndFridgesOutdoors` — разрешить кровати и стандартный мини-холодильник снаружи.
 - `InfinitePlayerTentUse` — не расходовать набор палатки при успешной установке.
 - `AllowSleepingInLinusTent` — добавить взаимодействие для сна внутри палатки Линуса.
 - `AllowSpawningInLinusTent` — использовать палатку Линуса как место пробуждения после потери сознания и боевого нокаута в Долине.
