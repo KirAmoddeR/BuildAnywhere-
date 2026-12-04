@@ -194,8 +194,11 @@ public sealed class ModEntry : Mod
         );
         PatchSingle(
             AccessTools.Method(typeof(StardewValley.Object), nameof(StardewValley.Object.placementAction), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
-            prefixName: nameof(OutdoorMiniFridgePlacementPrefix),
-            postfixName: nameof(InfiniteTentKitPostfix)
+            prefixName: nameof(OutdoorMiniFridgePlacementPrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(Farmer), "reduceActiveItemByOne", Type.EmptyTypes),
+            nameof(PreserveTentKitPrefix)
         );
         PatchSingle(
             AccessTools.Method(typeof(Multiplayer), "_receivePassoutRequest", new[] { typeof(Farmer) }),
@@ -724,27 +727,15 @@ public sealed class ModEntry : Mod
         return false;
     }
 
-    private static void InfiniteTentKitPostfix(
-        StardewValley.Object __instance,
-        GameLocation location,
-        int x,
-        int y,
-        Farmer who,
-        ref bool __result
-    )
+    private static bool PreserveTentKitPrefix(Farmer __instance)
     {
-        if (Instance?.Config.InfinitePlayerTentUse != true
-            || !__result
-            || __instance.QualifiedItemId != "(O)TentKit"
-            || who == null
-            || !who.IsLocalPlayer)
-        {
-            return;
-        }
+        if (Instance?.Config.InfinitePlayerTentUse != true)
+            return true;
 
-        // placementAction can receive an item instance which isn't reference-equal to
-        // Farmer.ActiveObject on Android. Restore the stack by item ID, not object identity.
-        __instance.Stack++;
+        // The game consumes placed items in Farmer.reduceActiveItemByOne after
+        // placementAction returns. Suppress that exact consumption step so Android
+        // inventory wrappers or copied item instances can't bypass infinite use.
+        return __instance.ActiveObject?.QualifiedItemId != "(O)TentKit";
     }
 
     private static void ForceLinusRespawnPrefix(Farmer farmer, out string? __state)
