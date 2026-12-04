@@ -6,9 +6,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>BuildAnywhere</AssemblyName>
     <RootNamespace>BuildAnywhere</RootNamespace>
-    <EnableHarmony>true</EnableHarmony>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
     <Reference Include="StardewModdingAPI"><HintPath>lib/StardewModdingAPI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="StardewValley"><HintPath>lib/StardewValley.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="StardewValley.GameData"><HintPath>lib/StardewValley.GameData.dll</HintPath><Private>false</Private></Reference>
@@ -16,7 +16,6 @@
     <Reference Include="SMAPI.Toolkit.CoreInterfaces"><HintPath>lib/SMAPI.Toolkit.CoreInterfaces.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
   <Target Name="CheckGameReferences" BeforeTargets="ResolveReferences">
-    <Error Condition="!Exists('lib/StardewModdingAPI.dll')" Text="Copy SMAPI Android 4.3.2.5 reference assemblies into lib/." />
-    <Error Condition="!Exists('lib/StardewValley.dll')" Text="Copy Stardew Valley 1.6.15.3 reference assemblies into lib/." />
+    <Error Condition="!Exists('lib/StardewModdingAPI.dll') or !Exists('lib/StardewValley.dll')" Text="Required Stardew Valley and SMAPI reference DLLs are missing from lib/." />
   </Target>
 </Project>
