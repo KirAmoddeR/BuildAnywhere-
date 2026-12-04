@@ -677,29 +677,28 @@ public sealed class ModEntry : Mod
                 e.Edit(asset =>
                 {
                     var contexts = asset.AsDictionary<string, LocationContextData>().Data;
-                    if (!contexts.TryGetValue(LocationContexts.DefaultId, out LocationContextData? context))
-                        return;
-
-                    context.PassOutLocations ??= new List<ReviveLocation>();
-                    context.ReviveLocations ??= new List<ReviveLocation>();
-
-                    context.PassOutLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
-                    context.ReviveLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
-
-                    var revive = new ReviveLocation
+                    foreach (LocationContextData context in contexts.Values)
                     {
-                        Id = "BuildAnywhere.LinusTent",
-                        Location = "Tent",
-                        Position = new Point(3, 4)
-                    };
+                        context.PassOutLocations ??= new List<ReviveLocation>();
+                        context.ReviveLocations ??= new List<ReviveLocation>();
 
-                    context.PassOutLocations.Insert(0, revive);
-                    context.ReviveLocations.Insert(0, new ReviveLocation
-                    {
-                        Id = revive.Id,
-                        Location = revive.Location,
-                        Position = revive.Position
-                    });
+                        context.PassOutLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+                        context.ReviveLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+
+                        context.PassOutLocations.Insert(0, new ReviveLocation
+                        {
+                            Id = "BuildAnywhere.LinusTent",
+                            Location = "Tent",
+                            Position = new Point(3, 4)
+                        });
+                        context.ReviveLocations.Insert(0, new ReviveLocation
+                        {
+                            Id = "BuildAnywhere.LinusTent",
+                            Location = "Tent",
+                            Position = new Point(3, 4)
+                        });
+                    }
+                });
                 });
             }
             else if (e.NameWithoutLocale.IsEquivalentTo("Maps/Tent"))
