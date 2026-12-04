@@ -131,21 +131,9 @@ public sealed class ModEntry : Mod
             new[] { typeof(int), typeof(int), typeof(int) },
             nameof(CanPlantTreesPrefix)
         );
-        // HoeDirt performs a second farm-only validation after GameLocation has
-        // accepted the seed. Scope the farm flag only while the vanilla validation
-        // and planting methods execute, then restore it immediately.
-        PatchSingle(
-            AccessTools.Method(typeof(HoeDirt), "canPlantThisSeedHere"),
-            prefixName: nameof(BeginOutdoorPlantingPrefix),
-            postfixName: nameof(EndOutdoorPlantingPostfix),
-            finalizerName: nameof(EndOutdoorPlantingFinalizer)
-        );
-        PatchSingle(
-            AccessTools.Method(typeof(HoeDirt), "plant"),
-            prefixName: nameof(BeginOutdoorPlantingPrefix),
-            postfixName: nameof(EndOutdoorPlantingPostfix),
-            finalizerName: nameof(EndOutdoorPlantingFinalizer)
-        );
+        // Do not spoof GameLocation.isFarm here. HoeDirt.plant checks
+        // CanPlantSeedsHere directly; the location patch above is the narrow
+        // outdoor permission gate and preserves the game's remaining validation.
         PatchLocationOverrides(
             "SeedsIgnoreSeasonsHere",
             Type.EmptyTypes,
@@ -357,46 +345,9 @@ public sealed class ModEntry : Mod
         return false;
     }
 
-    private static void BeginOutdoorPlantingPrefix(
-        object[] __args,
-        out (GameLocation? Location, bool WasFarm) __state
-    )
+    private static bool SeedsIgnoreSeasonsPrefix(GameLocation __instance, ref bool __result)
     {
-        __state = (null, false);
-        if (Instance?.Config.AllowPlantingAnywhere != true)
-            return;
-
-        Farmer? farmer = __args.OfType<Farmer>().FirstOrDefault();
-        GameLocation? location = farmer?.currentLocation ?? Game1.currentLocation;
-        if (location == null || !location.IsOutdoors || location.isFarm.Value)
-            return;
-
-        __state = (location, location.isFarm.Value);
-        location.isFarm.Value = true;
-    }
-
-    private static void EndOutdoorPlantingPostfix(
-        (GameLocation? Location, bool WasFarm) __state
-    )
-    {
-        if (__state.Location != null)
-            __state.Location.isFarm.Value = __state.WasFarm;
-    }
-
-    private static Exception? EndOutdoorPlantingFinalizer(
-        Exception? __exception,
-        (GameLocation? Location, bool WasFarm) __state
-    )
-    {
-        if (__state.Location != null)
-            __state.Location.isFarm.Value = __state.WasFarm;
-
-        return __exception;
-    }
-
-    private static bool SeedsIgnoreSeasonsPrefix(ref bool __result)
-    {
-        if (Instance?.Config.AllowCropsOutsideSeason != true)
+        if (Instance?.Config.AllowCropsOutsideSeason != true || !__instance.IsOutdoors)
             return true;
 
         __result = true;
