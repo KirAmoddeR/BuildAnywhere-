@@ -670,43 +670,43 @@ public sealed class ModEntry : Mod
 
     private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
     {
-        if (Config.AllowSpawningInLinusTent)
+        if (!Config.AllowSpawningInLinusTent)
+            return;
+
+        if (e.NameWithoutLocale.IsEquivalentTo("Data/LocationContexts"))
         {
-            if (e.NameWithoutLocale.IsEquivalentTo("Data/LocationContexts"))
+            e.Edit(asset =>
             {
-                e.Edit(asset =>
+                var contexts = asset.AsDictionary<string, LocationContextData>().Data;
+                foreach (LocationContextData context in contexts.Values)
                 {
-                    var contexts = asset.AsDictionary<string, LocationContextData>().Data;
-                    foreach (LocationContextData context in contexts.Values)
+                    context.PassOutLocations ??= new List<ReviveLocation>();
+                    context.ReviveLocations ??= new List<ReviveLocation>();
+
+                    context.PassOutLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+                    context.ReviveLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+
+                    context.PassOutLocations.Insert(0, new ReviveLocation
                     {
-                        context.PassOutLocations ??= new List<ReviveLocation>();
-                        context.ReviveLocations ??= new List<ReviveLocation>();
-
-                        context.PassOutLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
-                        context.ReviveLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
-
-                        context.PassOutLocations.Insert(0, new ReviveLocation
-                        {
-                            Id = "BuildAnywhere.LinusTent",
-                            Location = "Tent",
-                            Position = new Point(3, 4)
-                        });
-                        context.ReviveLocations.Insert(0, new ReviveLocation
-                        {
-                            Id = "BuildAnywhere.LinusTent",
-                            Location = "Tent",
-                            Position = new Point(3, 4)
-                        });
-                    }
-                });
-            }
-            else if (e.NameWithoutLocale.IsEquivalentTo("Maps/Tent"))
+                        Id = "BuildAnywhere.LinusTent",
+                        Location = "Tent",
+                        Position = new Point(3, 4)
+                    });
+                    context.ReviveLocations.Insert(0, new ReviveLocation
+                    {
+                        Id = "BuildAnywhere.LinusTent",
+                        Location = "Tent",
+                        Position = new Point(3, 4)
+                    });
+                }
+            });
+        }
+        else if (e.NameWithoutLocale.IsEquivalentTo("Maps/Tent"))
+        {
+            e.Edit(asset =>
             {
-                e.Edit(asset =>
-                {
-                    asset.AsMap().Data.Properties["AllowWakeUpWithoutBed"] = "T";
-                });
-            }
+                asset.AsMap().Data.Properties["AllowWakeUpWithoutBed"] = "T";
+            });
         }
     }
 }
