@@ -15,49 +15,53 @@ public sealed class ModEntry : Mod
     {
         Config = helper.ReadConfig<ModConfig>();
         Harmony = new Harmony(ModManifest.UniqueID);
-        helper.Events.GameLoop.GameLaunched += OnGameLaunched;
-        helper.Events.GameLoop.DayStarted += OnDayStarted;
         ApplyPatches();
-        Monitor.Log("BuildAnywhere loaded; enabled patches are listed in the log.", LogLevel.Info);
+        helper.Events.GameLoop.DayStarted += OnDayStarted;
+        Monitor.Log("BuildAnywhere initialized.", LogLevel.Info);
     }
-
-    private void OnGameLaunched(object? sender, GameLaunchedEventArgs e) => ApplyPatches();
 
     private void OnDayStarted(object? sender, DayStartedEventArgs e)
     {
-        // Keep configuration live when the player edits config.json between days.
         Config = Helper.ReadConfig<ModConfig>();
+        ApplyPatches();
     }
 
     private void ApplyPatches()
     {
-        PatchBoolMethods(typeof(GameLocation), "CanPlantHere", nameof(AllowLocationAction), Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "CanPlantSeedsHere", nameof(AllowLocationAction), Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "CanPlantTreesHere", nameof(AllowLocationAction), Config.AllowPlantingAnywhere);
-        PatchBoolMethods(typeof(GameLocation), "isTilePlaceable", nameof(AllowLocationAction), Config.AllowOutdoorFurniture);
+        PatchBoolMethods(typeof(GameLocation), "CanPlantHere", Config.AllowPlantingAnywhere);
+        PatchBoolMethods(typeof(GameLocation), "CanPlantSeedsHere", Config.AllowPlantingAnywhere);
+        PatchBoolMethods(typeof(GameLocation), "CanPlantTreesHere", Config.AllowPlantingAnywhere);
+        PatchBoolMethods(typeof(GameLocation), "IsBuildableLocation", Config.AllowBuildingAnywhere);
     }
 
-    private void PatchBoolMethods(Type type, string methodName, string prefixName, bool enabled)
+    private void PatchBoolMethods(Type type, string methodName, bool enabled)
     {
         if (!enabled) return;
-        foreach (MethodInfo method in type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                     .Where(p => p.Name == methodName && p.ReturnType == typeof(bool)))
+
+        MethodInfo prefix = typeof(ModEntry).GetMethod(
+            nameof(AcceptLocationRule),
+            BindingFlags.Static | BindingFlags.NonPublic
+        )!;
+
+        foreach (MethodInfo target in type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                     .Where(method => method.Name == methodName && method.ReturnType == typeof(bool)))
         {
             try
             {
-                Harmony.Patch(method, prefix: new HarmonyMethod(typeof(ModEntry).GetMethod(prefixName,
-                    BindingFlags.Static | BindingFlags.NonPublic)!));
-                Monitor.Log($"Patched {type.FullName}.{method.Name}({method.GetParameters().Length} args)", LogLevel.Trace);
+                if (Harmony.GetPatchInfo(target)?.Prefixes.Any(patch => patch.owner == ModManifest.UniqueID) == true)
+                    continue;
+
+                Harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                Monitor.Log($"Enabled {methodName} override ({target.GetParameters().Length} parameters).", LogLevel.Trace);
             }
             catch (Exception ex)
             {
-                Monitor.Log($"Couldn't patch {type.Name}.{methodName}: {ex.Message}", LogLevel.Warn);
+                Monitor.Log($"Patch failed for {type.Name}.{methodName}: {ex}", LogLevel.Warn);
             }
         }
     }
 
-    // Returning true from a prefix skips the original method and accepts the action.
-    private static bool AllowLocationAction(ref bool __result)
+    private static bool AcceptLocationRule(ref bool __result)
     {
         __result = true;
         return false;
