@@ -1,69 +1,500 @@
 using System.Reflection;
 using HarmonyLib;
+using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
+using StardewValley.GameData.LocationContexts;
+using StardewValley.Objects;
+using StardewValley.Tools;
 
 namespace BuildAnywhere;
 
 public sealed class ModEntry : Mod
 {
-    private ModConfig Config = null!;
+    private static ModEntry? Instance;
+    private static readonly HashSet<(GameLocation Location, int X, int Y)> TemporaryDiggableTiles = new();
+    private static readonly MethodInfo? TilesAffectedMethod = AccessTools.Method(typeof(Tool), "tilesAffected");
+
+    private ModConfig Config = new();
     private Harmony Harmony = null!;
-    private readonly HashSet<MethodBase> Patched = new();
+    private readonly HashSet<MethodBase> PatchedMethods = new();
 
     public override void Entry(IModHelper helper)
     {
+        Instance = this;
         Config = helper.ReadConfig<ModConfig>();
         Harmony = new Harmony(ModManifest.UniqueID);
+
         ApplyPatches();
         helper.Events.GameLoop.DayStarted += OnDayStarted;
-        Monitor.Log("BuildAnywhere initialized.", LogLevel.Info);
+        helper.Events.Content.AssetRequested += OnAssetRequested;
+
+        Monitor.Log("BuildAnywhere loaded. Enabled features are controlled by config.json.", LogLevel.Info);
     }
 
     private void OnDayStarted(object? sender, DayStartedEventArgs e)
     {
         Config = Helper.ReadConfig<ModConfig>();
-        ApplyPatches();
     }
 
     private void ApplyPatches()
     {
-        PatchLocationRule("CanPlantSeedsHere", Config.AllowPlantingAnywhere);
-        PatchLocationRule("CanPlantTreesHere", Config.AllowPlantingAnywhere);
-        PatchLocationRule("SeedsIgnoreSeasonsHere", Config.AllowPlantingAnywhere);
+        PatchLocationOverrides(
+            "CanPlantSeedsHere",
+            new[] { typeof(string), typeof(int), typeof(int), typeof(bool), typeof(string).MakeByRefType() },
+            nameof(CanPlantSeedsPrefix)
+        );
+        PatchLocationOverrides(
+            "CanPlantTreesHere",
+            new[] { typeof(string), typeof(int), typeof(int), typeof(string).MakeByRefType() },
+            nameof(CanPlantTreesPrefix)
+        );
+        PatchLocationOverrides(
+            "SeedsIgnoreSeasonsHere",
+            Type.EmptyTypes,
+            nameof(SeedsIgnoreSeasonsPrefix)
+        );
+        PatchLocationOverrides(
+            "GetDirtDecayChance",
+            new[] { typeof(Vector2) },
+            nameof(DirtDecayPrefix)
+        );
+        PatchLocationOverrides(
+            "IsBuildableLocation",
+            Type.EmptyTypes,
+            nameof(BuildableLocationPrefix)
+        );
+        PatchLocationOverrides(
+            "CanPlaceThisFurnitureHere",
+            new[] { typeof(Furniture) },
+            nameof(FurniturePlacementPrefix)
+        );
+        PatchLocationOverrides(
+            "checkAction",
+            new[] { typeof(xTile.Dimensions.Location), typeof(xTile.Dimensions.Rectangle), typeof(Farmer) },
+            nameof(LinusTentSleepPrefix)
+        );
+
+        PatchSingle(
+            AccessTools.Method(typeof(GameLocation), "isBuildable", new[] { typeof(Vector2), typeof(bool) }),
+            nameof(IsBuildablePrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(GameLocation), "doesTileHaveProperty", new[] { typeof(int), typeof(int), typeof(string), typeof(string), typeof(bool) }),
+            nameof(FakeDiggablePrefix)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(Hoe), nameof(Hoe.DoFunction), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(int), typeof(Farmer) }),
+            nameof(BeginHoeDoFunctionPrefix),
+            finalizerName: nameof(EndHoeDoFunctionFinalizer)
+        );
+        PatchSingle(
+            AccessTools.Method(typeof(StardewValley.Object), nameof(StardewValley.Object.placementAction), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
+            postfixName: nameof(InfiniteTentKitPostfix)
+        );
     }
 
-    private void PatchLocationRule(string methodName, bool enabled)
+    private void PatchLocationOverrides(string methodName, Type[] argumentTypes, string prefixName)
     {
-        if (!enabled) return;
-
-        MethodInfo prefix = typeof(ModEntry).GetMethod(
-            nameof(AllowLocationRule),
-            BindingFlags.Static | BindingFlags.NonPublic
-        )!;
-
-        foreach (MethodInfo target in typeof(GameLocation).GetMethods(
-                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                 .Where(method => method.Name == methodName && method.ReturnType == typeof(bool)))
+        IEnumerable<Type> types;
+        try
         {
-            if (!Patched.Add(target)) continue;
+            types = typeof(GameLocation).Assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = ex.Types.OfType<Type>();
+        }
+
+        foreach (Type type in types)
+        {
+            if (!typeof(GameLocation).IsAssignableFrom(type))
+                continue;
+
+            MethodInfo? target;
             try
             {
-                Harmony.Patch(target, prefix: new HarmonyMethod(prefix));
-                Monitor.Log($"Planting rule enabled: GameLocation.{methodName}.", LogLevel.Trace);
+                target = AccessTools.DeclaredMethod(type, methodName, argumentTypes);
             }
-            catch (Exception ex)
+            catch
             {
-                Patched.Remove(target);
-                Monitor.Log($"Couldn't patch {methodName}: {ex.Message}", LogLevel.Warn);
+                continue;
             }
+
+            if (target == null || target.IsAbstract)
+                continue;
+
+            PatchSingle(target, prefixName);
         }
     }
 
-    private static bool AllowLocationRule(ref bool __result)
+    private void PatchSingle(
+        MethodBase? target,
+        string? prefixName = null,
+        string? postfixName = null,
+        string? finalizerName = null
+    )
     {
+        if (target == null || !PatchedMethods.Add(target))
+            return;
+
+        try
+        {
+            Harmony.Patch(
+                target,
+                prefix: prefixName == null ? null : new HarmonyMethod(AccessTools.Method(typeof(ModEntry), prefixName)),
+                postfix: postfixName == null ? null : new HarmonyMethod(AccessTools.Method(typeof(ModEntry), postfixName)),
+                finalizer: finalizerName == null ? null : new HarmonyMethod(AccessTools.Method(typeof(ModEntry), finalizerName))
+            );
+            Monitor.Log($"Patched {target.DeclaringType?.Name}.{target.Name}.", LogLevel.Trace);
+        }
+        catch (Exception ex)
+        {
+            PatchedMethods.Remove(target);
+            Monitor.Log($"Patch failed for {target.DeclaringType?.Name}.{target.Name}: {ex}", LogLevel.Warn);
+        }
+    }
+
+    private static bool CanPlantSeedsPrefix(
+        GameLocation __instance,
+        string itemId,
+        int tileX,
+        int tileY,
+        bool isGardenPot,
+        ref string deniedMessage,
+        ref bool __result
+    )
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowPlantingAnywhere != true)
+            return true;
+
+        if (!__instance.isTileOnMap(tileX, tileY) || (!isGardenPot && __instance.isWaterTile(tileX, tileY)))
+        {
+            deniedMessage = null!;
+            __result = false;
+            return false;
+        }
+
+        __result = __instance.CheckItemPlantRules(itemId, isGardenPot, defaultAllowed: true, out deniedMessage);
+        return false;
+    }
+
+    private static bool CanPlantTreesPrefix(
+        GameLocation __instance,
+        string itemId,
+        int tileX,
+        int tileY,
+        ref string deniedMessage,
+        ref bool __result
+    )
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowPlantingAnywhere != true)
+            return true;
+
+        if (!__instance.isTileOnMap(tileX, tileY) || __instance.isWaterTile(tileX, tileY))
+        {
+            deniedMessage = null!;
+            __result = false;
+            return false;
+        }
+
+        __result = __instance.CheckItemPlantRules(itemId, isGardenPot: false, defaultAllowed: true, out deniedMessage);
+        return false;
+    }
+
+    private static bool SeedsIgnoreSeasonsPrefix(ref bool __result)
+    {
+        if (Instance?.Config.AllowCropsOutsideSeason != true)
+            return true;
+
         __result = true;
         return false;
+    }
+
+    private static bool DirtDecayPrefix(GameLocation __instance, Vector2 tile, ref double __result)
+    {
+        if (Instance?.Config.PreserveTilledSoilOutsideFarm != true || !__instance.IsOutdoors)
+            return true;
+
+        __result = 0.0;
+        return false;
+    }
+
+    private static bool BuildableLocationPrefix(GameLocation __instance, ref bool __result)
+    {
+        if (Instance?.Config.AllowBuildingAnywhere != true || !__instance.IsOutdoors)
+            return true;
+
+        if (Game1.IsMultiplayer && !Game1.multiplayer.isAlwaysActiveLocation(__instance))
+            return true;
+
+        __result = true;
+        return false;
+    }
+
+    private static bool IsBuildablePrefix(
+        GameLocation __instance,
+        Vector2 tileLocation,
+        bool onlyNeedsToBePassable,
+        ref bool __result
+    )
+    {
+        if (Instance?.Config.AllowBuildingAnywhere != true || !__instance.IsOutdoors)
+            return true;
+
+        if (Game1.IsMultiplayer && !Game1.multiplayer.isAlwaysActiveLocation(__instance))
+            return true;
+
+        if (onlyNeedsToBePassable)
+        {
+            __result = __instance.isTilePassable(tileLocation)
+                && !__instance.IsTileOccupiedBy(tileLocation, CollisionMask.All, CollisionMask.All);
+            return false;
+        }
+
+        Building? existingBuilding = __instance.getBuildingAt(tileLocation);
+        if (existingBuilding != null && !existingBuilding.isMoving)
+        {
+            __result = false;
+            return false;
+        }
+
+        __result = __instance.CanItemBePlacedHere(
+                tileLocation,
+                itemIsPassable: false,
+                CollisionMask.All,
+                ~CollisionMask.Objects,
+                useFarmerTile: true
+            )
+            || __instance.objects.TryGetValue(tileLocation, out StardewValley.Object? tileObject)
+                && tileObject?.QualifiedItemId == "(O)590";
+
+        return false;
+    }
+
+    private static bool FurniturePlacementPrefix(
+        GameLocation __instance,
+        Furniture furniture,
+        ref bool __result
+    )
+    {
+        ModConfig? config = Instance?.Config;
+        if (config?.AllowOutdoorFurniture != true || !__instance.IsOutdoors || furniture == null)
+            return true;
+
+        bool isBed = (int)furniture.furniture_type == 15;
+        bool isFridge = furniture.QualifiedItemId.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
+            || furniture.Name.Contains("Fridge", StringComparison.OrdinalIgnoreCase);
+
+        if ((isBed || isFridge) && config.AllowBedsAndFridgesOutdoors != true)
+            return true;
+
+        __result = true;
+        return false;
+    }
+
+    private static bool FakeDiggablePrefix(
+        GameLocation __instance,
+        int x,
+        int y,
+        string propertyName,
+        string layerName,
+        ref string __result
+    )
+    {
+        if (propertyName == "Diggable"
+            && layerName == "Back"
+            && TemporaryDiggableTiles.Contains((__instance, x, y)))
+        {
+            __result = "T";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void BeginHoeDoFunctionPrefix(
+        Hoe __instance,
+        GameLocation location,
+        int x,
+        int y,
+        int power,
+        Farmer who,
+        out HashSet<(GameLocation Location, int X, int Y)> __state
+    )
+    {
+        __state = new HashSet<(GameLocation Location, int X, int Y)>();
+
+        if (Instance?.Config.AllowTillingAnywhere != true || !location.IsOutdoors || who == null)
+            return;
+
+        try
+        {
+            List<Vector2>? affected = TilesAffectedMethod?.Invoke(
+                __instance,
+                new object[] { new Vector2(x / 64, y / 64), who.toolPower.Value, who }
+            ) as List<Vector2>;
+
+            if (affected == null)
+                return;
+
+            foreach (Vector2 tile in affected)
+            {
+                int tileX = (int)tile.X;
+                int tileY = (int)tile.Y;
+
+                if (!location.isTileOnMap(tileX, tileY)
+                    || location.getTileIndexAt(tileX, tileY, "Back") < 0
+                    || location.isWaterTile(tileX, tileY)
+                    || location.terrainFeatures.ContainsKey(tile)
+                    || location.objects.ContainsKey(tile)
+                    || location.doesTileHaveProperty(tileX, tileY, "Diggable", "Back") != null
+                    || location.doesTileHaveProperty(tileX, tileY, "NoHoeDirt", "Back") != null
+                    || location.doesTileHaveProperty(tileX, tileY, "NoTilling", "Back") != null)
+                {
+                    continue;
+                }
+
+                var key = (location, tileX, tileY);
+                if (TemporaryDiggableTiles.Add(key))
+                    __state.Add(key);
+            }
+        }
+        catch (Exception ex)
+        {
+            Instance?.Monitor.Log($"Couldn't prepare outdoor tilling: {ex.Message}", LogLevel.Warn);
+        }
+    }
+
+    private static Exception? EndHoeDoFunctionFinalizer(
+        Exception? __exception,
+        HashSet<(GameLocation Location, int X, int Y)> __state
+    )
+    {
+        if (__state != null)
+        {
+            foreach (var tile in __state)
+                TemporaryDiggableTiles.Remove(tile);
+        }
+
+        return __exception;
+    }
+
+    private static bool LinusTentSleepPrefix(
+        GameLocation __instance,
+        xTile.Dimensions.Location tileLocation,
+        xTile.Dimensions.Rectangle viewport,
+        Farmer who,
+        ref bool __result
+    )
+    {
+        if (Instance?.Config.AllowSleepingInLinusTent != true
+            || !string.Equals(__instance.Name, "Tent", StringComparison.OrdinalIgnoreCase)
+            || who == null
+            || !who.IsLocalPlayer)
+        {
+            return true;
+        }
+
+        // The vanilla Tent map is 6x6. The right/central floor is kept clear of the entrance.
+        if (tileLocation.X < 2 || tileLocation.X > 4 || tileLocation.Y < 2 || tileLocation.Y > 4)
+            return true;
+
+        Vector2 tile = new(tileLocation.X, tileLocation.Y);
+        if (__instance.IsTileOccupiedBy(tile, CollisionMask.Characters, CollisionMask.None)
+            || __instance.objects.ContainsKey(tile)
+            || __instance.GetFurnitureAt(tile) != null)
+        {
+            return true;
+        }
+
+        foreach (string layer in new[] { "Buildings", "Back", "Front", "AlwaysFront" })
+        {
+            if (__instance.doesTileHaveProperty(tileLocation.X, tileLocation.Y, "Action", layer) != null)
+                return true;
+        }
+
+        if (Game1.newDay || !Game1.shouldTimePass() || !who.hasMoved || who.passedOut)
+            return true;
+
+        __instance.createQuestionDialogue(
+            Game1.content.LoadString("Strings\\Locations:FarmHouse_Bed_GoToSleep"),
+            __instance.createYesNoResponses(),
+            "SleepTent",
+            null
+        );
+        __result = true;
+        return false;
+    }
+
+    private static void InfiniteTentKitPostfix(
+        StardewValley.Object __instance,
+        GameLocation location,
+        int x,
+        int y,
+        Farmer who,
+        ref bool __result
+    )
+    {
+        if (Instance?.Config.InfinitePlayerTentUse != true
+            || !__result
+            || __instance.QualifiedItemId != "(O)TentKit"
+            || who == null
+            || !who.IsLocalPlayer
+            || !ReferenceEquals(who.ActiveObject, __instance))
+        {
+            return;
+        }
+
+        // The game consumes one item after placementAction returns, so restoring one here
+        // leaves the player's tent-kit stack unchanged.
+        __instance.Stack++;
+    }
+
+    private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
+    {
+        if (Config.AllowSpawningInLinusTent)
+        {
+            if (e.NameWithoutLocale.IsEquivalentTo("Data/LocationContexts"))
+            {
+                e.Edit(asset =>
+                {
+                    var contexts = asset.AsDictionary<string, LocationContextData>().Data;
+                    if (!contexts.TryGetValue(LocationContexts.DefaultId, out LocationContextData? context))
+                        return;
+
+                    context.PassOutLocations ??= new List<ReviveLocation>();
+                    context.ReviveLocations ??= new List<ReviveLocation>();
+
+                    context.PassOutLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+                    context.ReviveLocations.RemoveAll(p => p.Id == "BuildAnywhere.LinusTent");
+
+                    var revive = new ReviveLocation
+                    {
+                        Id = "BuildAnywhere.LinusTent",
+                        Location = "Tent",
+                        Position = new Point(3, 4)
+                    };
+
+                    context.PassOutLocations.Insert(0, revive);
+                    context.ReviveLocations.Insert(0, new ReviveLocation
+                    {
+                        Id = revive.Id,
+                        Location = revive.Location,
+                        Position = revive.Position
+                    });
+                });
+            }
+            else if (e.NameWithoutLocale.IsEquivalentTo("Maps/Tent"))
+            {
+                e.Edit(asset =>
+                {
+                    asset.Data.Properties["AllowWakeUpWithoutBed"] = "T";
+                });
+            }
+        }
     }
 }
