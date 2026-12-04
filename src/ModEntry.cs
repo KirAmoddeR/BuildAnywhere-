@@ -531,7 +531,6 @@ public sealed class ModEntry : Mod
         __instance.createQuestionDialogue(
             Game1.content.LoadString("Strings\\Locations:FarmHouse_Bed_GoToSleep"),
             __instance.createYesNoResponses(),
-            "SleepTent",
             AfterLinusTentSleepQuestion
         );
         __result = true;
@@ -544,7 +543,9 @@ public sealed class ModEntry : Mod
             return;
 
         // Use the game's normal sleep pipeline (including multiplayer ready checks and overnight saving).
-        who.currentLocation?.startSleep();
+        GameLocation? location = who.currentLocation;
+        MethodInfo? startSleep = location == null ? null : AccessTools.Method(location.GetType(), "startSleep");
+        startSleep?.Invoke(location, null);
     }
 
     private static bool CanPlaceOutdoorMiniFridge(GameLocation location, Vector2 tile)
