@@ -313,35 +313,36 @@ public sealed class ModEntry : Mod
 
     private static bool CanPlantSeedsPrefix(
         GameLocation __instance,
-        int cropIndex,
-        int tileX,
-        int tileY,
+        int __0,
+        int __1,
+        int __2,
         ref bool __result
     )
     {
         if (Instance?.Config.AllowPlantingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        // Let the vanilla planting code validate the seed and the target HoeDirt.
-        // This method only controls whether this location permits planting.
-        __result = __instance.isTileOnMap(tileX, tileY)
-            && !__instance.isWaterTile(tileX, tileY);
+        // Use positional Harmony arguments: the game's parameter names use
+        // underscores, so descriptive camelCase names can fail to bind.
+        // Vanilla HoeDirt.plant still validates the seed and target soil.
+        __result = __instance.isTileOnMap(__1, __2)
+            && !__instance.isWaterTile(__1, __2);
         return false;
     }
 
     private static bool CanPlantTreesPrefix(
         GameLocation __instance,
-        int saplingIndex,
-        int tileX,
-        int tileY,
+        int __0,
+        int __1,
+        int __2,
         ref bool __result
     )
     {
         if (Instance?.Config.AllowPlantingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        __result = __instance.isTileOnMap(tileX, tileY)
-            && !__instance.isWaterTile(tileX, tileY);
+        __result = __instance.isTileOnMap(__1, __2)
+            && !__instance.isWaterTile(__1, __2);
         return false;
     }
 
