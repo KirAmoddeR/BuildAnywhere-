@@ -98,8 +98,9 @@ public sealed class ModEntry : Mod
             AccessTools.Method(typeof(GameLocation), "isTilePlaceable", new[] { typeof(Vector2), typeof(bool) }),
             nameof(OutdoorFurnitureTilePlaceablePrefix)
         );
-        PatchSingle(
-            AccessTools.Method(typeof(Furniture), nameof(Furniture.GetAdditionalFurniturePlacementStatus), new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) }),
+        PatchFurnitureOverrides(
+            "GetAdditionalFurniturePlacementStatus",
+            new[] { typeof(GameLocation), typeof(int), typeof(int), typeof(Farmer) },
             nameof(OutdoorFurnitureAdditionalStatusPrefix)
         );
         PatchSingle(
@@ -142,6 +143,40 @@ public sealed class ModEntry : Mod
         foreach (Type type in types)
         {
             if (!typeof(GameLocation).IsAssignableFrom(type))
+                continue;
+
+            MethodInfo? target;
+            try
+            {
+                target = AccessTools.DeclaredMethod(type, methodName, argumentTypes);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (target == null || target.IsAbstract)
+                continue;
+
+            PatchSingle(target, prefixName);
+        }
+    }
+
+    private void PatchFurnitureOverrides(string methodName, Type[] argumentTypes, string prefixName)
+    {
+        IEnumerable<Type> types;
+        try
+        {
+            types = typeof(Furniture).Assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = ex.Types.OfType<Type>();
+        }
+
+        foreach (Type type in types)
+        {
+            if (!typeof(Furniture).IsAssignableFrom(type))
                 continue;
 
             MethodInfo? target;
