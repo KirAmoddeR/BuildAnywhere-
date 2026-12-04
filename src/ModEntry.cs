@@ -265,7 +265,7 @@ public sealed class ModEntry : Mod
         if (Instance?.Config.AllowBuildingAnywhere != true || !__instance.IsOutdoors)
             return true;
 
-        if (Game1.IsMultiplayer && !Game1.multiplayer.isAlwaysActiveLocation(__instance))
+        if (!IsLocationAlwaysActive(__instance))
             return true;
 
         if (onlyNeedsToBePassable)
