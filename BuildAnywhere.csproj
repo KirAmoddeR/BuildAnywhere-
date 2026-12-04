@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>BuildAnywhere</AssemblyName>
+    <RootNamespace>BuildAnywhere</RootNamespace>
+    <EnableHarmony>true</EnableHarmony>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="StardewModdingAPI"><HintPath>lib/StardewModdingAPI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="StardewValley"><HintPath>lib/StardewValley.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="StardewValley.GameData"><HintPath>lib/StardewValley.GameData.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoGame.Framework"><HintPath>lib/MonoGame.Framework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="SMAPI.Toolkit.CoreInterfaces"><HintPath>lib/SMAPI.Toolkit.CoreInterfaces.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <Target Name="CheckGameReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('lib/StardewModdingAPI.dll')" Text="Copy SMAPI Android 4.3.2.5 reference assemblies into lib/." />
+    <Error Condition="!Exists('lib/StardewValley.dll')" Text="Copy Stardew Valley 1.6.15.3 reference assemblies into lib/." />
+  </Target>
+</Project>
