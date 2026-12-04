@@ -48,7 +48,7 @@ public sealed class ModEntry : Mod
         {
             try
             {
-                if (Harmony.GetPatchInfo(target)?.Prefixes.Any(patch => patch.owner == ModManifest.UniqueID) == true)
+                if (HarmonyLib.Harmony.GetPatchInfo(target)?.Prefixes.Any(patch => patch.owner == ModManifest.UniqueID) == true)
                     continue;
 
                 Harmony.Patch(target, prefix: new HarmonyMethod(prefix));
