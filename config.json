@@ -1,9 +1,12 @@
 {
   "AllowBuildingAnywhere": true,
+  "AllowTillingAnywhere": true,
   "AllowPlantingAnywhere": true,
+  "AllowCropsOutsideSeason": true,
+  "PreserveTilledSoilOutsideFarm": true,
   "AllowOutdoorFurniture": true,
   "AllowBedsAndFridgesOutdoors": true,
   "InfinitePlayerTentUse": true,
   "AllowSleepingInLinusTent": true,
-  "AllowSpawningInLinusTent": false
+  "AllowSpawningInLinusTent": true
 }
